@@ -9445,6 +9445,21 @@ document.addEventListener("click", function(event){
     }
   }
 
+  // This helper is intentionally local to the equipment manager.
+  // The similarly named equipmentCoords() belongs to a different IIFE and
+  // is not visible here; calling it caused Add/Edit clicks to throw a
+  // ReferenceError before the editor could be shown.
+  function managerGetEquipmentCoordinates(item){
+    if(!item || typeof item !== "object") return null;
+    const loc=item.location && typeof item.location === "object" ? item.location : {};
+    const coords=item.coordinates && typeof item.coordinates === "object" ? item.coordinates : {};
+    const nested=item.equipmentCoordinates || item.equipmentLocationCoordinates || item.equipmentLocation || {};
+    const lat=Number(item.latitude ?? item.lat ?? item.locationLatitude ?? item.locationLat ?? item.equipmentLatitude ?? item.equipmentLocationLatitude ?? coords.latitude ?? coords.lat ?? loc.latitude ?? loc.lat ?? nested.latitude ?? nested.lat);
+    const lng=Number(item.longitude ?? item.lng ?? item.lon ?? item.locationLongitude ?? item.locationLng ?? item.equipmentLongitude ?? item.equipmentLocationLongitude ?? coords.longitude ?? coords.lng ?? coords.lon ?? loc.longitude ?? loc.lng ?? nested.longitude ?? nested.lng ?? nested.lon);
+    if(Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat)<=90 && Math.abs(lng)<=180 && (lat!==0 || lng!==0)) return {lat,lng};
+    return null;
+  }
+
   function managerOpenEditor(item){
     const screen=managerGetScreen();
     managerSelectedEquipmentId=item?item.id:null;
@@ -9453,7 +9468,7 @@ document.addEventListener("click", function(event){
     screen.querySelector("#mamEditorTitle").textContent=item?"تعديل بيانات المعدة":"إضافة معدة جديدة";
     screen.querySelector("#mamEditorNote").textContent=item?"سيُرسل التعديل إلى موظفي الدعم للمراجعة، ولن تُستبدل البيانات الحالية قبل الموافقة.":"ستُضاف المعدة بحالة قيد المراجعة حتى يتم التحقق منها.";
     const values={mamType:item?.type||"",mamModel:item?.model||"",mamYear:item?.year||"",mamCity:item?.city||"",mamPlate:item?.plateNumber||item?.equipmentNumber||"",mamPrice:item?.hourlyPrice||"",mamAvailability:item?.availability||"available"};
-    managerEquipmentCoordinates=equipmentCoords(item||{})||null;
+    managerEquipmentCoordinates=managerGetEquipmentCoordinates(item||{})||null;
     const locationStatus=screen.querySelector("#mamLocationStatus");if(locationStatus)locationStatus.textContent=managerEquipmentCoordinates?`الموقع المحفوظ: ${managerEquipmentCoordinates.lat.toFixed(6)}, ${managerEquipmentCoordinates.lng.toFixed(6)}`:"لم يتم تحديد الإحداثيات بعد — تحديد الموقع يساعد على ظهور المعدة على الخرائط.";
     Object.entries(values).forEach(([id,value])=>{const field=screen.querySelector("#"+id);if(field)field.value=value;});
     const preview=screen.querySelector("#mamImagePreview");
