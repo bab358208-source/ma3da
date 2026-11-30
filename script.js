@@ -9479,8 +9479,18 @@ document.addEventListener("click", function(event){
     try{
       const user=await managerCurrentUser();
       if(!user)throw new Error("يجب تسجيل الدخول أولًا.");
+      // Ensure newly added equipment has a real location so it can be plotted on the map.
+      if(!managerEquipmentCoordinates){
+        if(!navigator.geolocation) throw new Error("لا يدعم المتصفح تحديد الموقع. لا يمكن إضافة المعدة إلى الخريطة بدون موقع.");
+        button.textContent="جارٍ تحديد موقع المعدة…";
+        managerEquipmentCoordinates=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(
+          pos=>resolve({latitude:Number(pos.coords.latitude),longitude:Number(pos.coords.longitude)}),
+          err=>reject(new Error(err.code===1?"اسمح بالوصول إلى الموقع أو اضغط تحديد الموقع قبل الحفظ.":"تعذر تحديد موقع المعدة. حاول مجددًا.")),
+          {enableHighAccuracy:true,timeout:15000,maximumAge:0}
+        ));
+      }
       const now=Date.now();
-      const base={type,model,year,city,plateNumber,hourlyPrice,availability,image:managerImageData||"",ownerId:user.uid,ownerEmail:user.email||"",updatedAt:now,
+      const base={type,model,year,city,plateNumber,hourlyPrice,availability,image:managerImageData||"",ownerId:user.uid,operatorId:user.uid,userId:user.uid,ownerEmail:user.email||"",updatedAt:now,
       latitude:managerEquipmentCoordinates?.latitude??managerEquipmentCoordinates?.lat??null,longitude:managerEquipmentCoordinates?.longitude??managerEquipmentCoordinates?.lng??null,
       locationLatitude:managerEquipmentCoordinates?.latitude??managerEquipmentCoordinates?.lat??null,locationLongitude:managerEquipmentCoordinates?.longitude??managerEquipmentCoordinates?.lng??null,
       equipmentLocationLatitude:managerEquipmentCoordinates?.latitude??managerEquipmentCoordinates?.lat??null,equipmentLocationLongitude:managerEquipmentCoordinates?.longitude??managerEquipmentCoordinates?.lng??null,
@@ -9561,13 +9571,10 @@ document.addEventListener("click", function(event){
       oldButton.replaceWith(newButton);
       newButton.addEventListener("click",event=>{event.preventDefault();managerOpen();});
     }
-    const oldSave=document.getElementById("saveOperatorEquipmentBtn");
-    if(oldSave && !oldSave.dataset.ma3daManagerBound){
-      const newSave=oldSave.cloneNode(true);
-      newSave.dataset.ma3daManagerBound="true";
-      oldSave.replaceWith(newSave);
-      newSave.addEventListener("click",event=>{event.preventDefault();managerOpen();});
-    }
+    // Remove the legacy single-equipment save button; it writes to equipment/{uid}
+    // and conflicts with the multi-equipment editor. The manager has its own save action.
+    const legacySave=document.getElementById("saveOperatorEquipmentBtn");
+    if(legacySave)legacySave.remove();
   }
 
   // Expose a safe entry point and bind after the current page DOM has been created.
@@ -14537,12 +14544,25 @@ window.calculateMa3daUsageAmount = calculateMa3daUsageAmount;
     try{
       const L=await loadLeaflet();await initResultsMap();
       if(!requestMap)return;
-      const bounds=[L.latLng(customerLatLng.lat,customerLatLng.lng)];
+      const bounds=[];
+      if(customerLatLng)bounds.push(L.latLng(customerLatLng.lat,customerLatLng.lng));
+      let equipmentMarkerCount=0;
       for(const e of rows){if(!e._coords)continue;const c=e._coords;
-        const marker=L.marker([c.lat,c.lng]).addTo(requestMap).bindPopup(esc(e.type||e.equipmentType||'معدة')+' — '+esc(e.city||'')+(e._distance==null?'':' · '+e._distance.toFixed(1)+' كم'));
-        marker.on('click',()=>selectEquipment(e));requestMarkers.push(marker);bounds.push(L.latLng(c.lat,c.lng));
+        const marker=L.marker([c.lat,c.lng],{title:e.type||e.equipmentType||'معدة'}).addTo(requestMap);
+        const owner=e.ownerName||e.operatorName||'صاحب المعدة';
+        const hourly=Number(e.hourlyPrice||e.pricePerHour||e.price||0);
+        const image=e.image||e.imageUrl||e.photoURL||e.photoUrl;
+        const popup='<div dir="rtl" style="min-width:150px;text-align:right">'+(image?'<img src="'+esc(image)+'" style="width:100%;max-height:100px;object-fit:cover;border-radius:8px">':'')+'<strong>'+esc(owner)+'</strong><div>'+esc(e.type||e.equipmentType||'معدة')+'</div><div>'+esc(e.city||'')+'</div><div>⭐ '+esc(String(e.averageRating??e.rating??'—'))+'</div><div>💰 '+money(hourly)+' ريال/ساعة</div><button type="button" class="athar-map-select-equipment" data-equipment-id="'+esc(e.id)+'">اختيار المعدة</button></div>';
+        marker.bindPopup(popup);
+        marker.on('click',()=>selectEquipment(e));
+        marker.on('popupopen',event=>{const button=event.popup.getElement()?.querySelector('.athar-map-select-equipment');if(button)button.onclick=()=>{selectEquipment(e);requestMap.closePopup();};});
+        requestMarkers.push(marker);bounds.push(L.latLng(c.lat,c.lng));equipmentMarkerCount++;
       }
       if(bounds.length>1)requestMap.fitBounds(L.latLngBounds(bounds).pad(0.18),{maxZoom:13});
+      else if(bounds.length===1)requestMap.setView(bounds[0],14);
+      else requestMap.setView(customerLatLng?[customerLatLng.lat,customerLatLng.lng]:[24.7136,46.6753],customerLatLng?12:5);
+      const noCoords=rows.filter(e=>!e._coords).length;
+      if(noCoords){const note=document.createElement('div');note.className='card athar-cycle-note';note.textContent=noCoords+' معدة لا يظهر موقعها على الخريطة لأن إحداثياتها غير محفوظة. على أصحابها تحديد الموقع من صفحة معداتي.';box.prepend(note);}
     }catch(mapError){console.warn('تعذر تحميل خريطة النتائج؛ البطاقات متاحة:',mapError);const mapEl=$('atharCustomerResultsMap');if(mapEl)mapEl.innerHTML='<div class="card athar-cycle-note">تعذر تحميل الخريطة مؤقتًا، يمكنك اختيار المعدة من البطاقات أدناه.</div>';}
   }
   async function sendCustomerRequest(){const btn=$('atharSendCustomerRequestBtn');if(!selectedEquipment){alert('اختر المعدة من قائمة النتائج أولًا.');return;}if(!customerLatLng){alert('حدد موقع تنفيذ العمل أولًا.');return;}const duration=Number($('atharCustomerDuration')?.value);if(!Number.isFinite(duration)||duration<1||duration>1000){alert('أدخل مدة صحيحة بالساعات.');return;}btn.disabled=true;try{const user=await dbReady();const profile=await customerProfile(user.uid);const ownerId=selectedEquipment.ownerId||selectedEquipment.operatorId||selectedEquipment.userId;const price=Number(selectedEquipment.hourlyPrice||selectedEquipment.pricePerHour||selectedEquipment.price||0)*duration;if(!ownerId||price<=0)throw new Error('بيانات صاحب المعدة أو سعر الساعة غير مكتملة.');const customerName=profile.name||profile.fullName||user.displayName||'العميل';const data={requestType:'customer_order',lifecycleVersion:2,requesterRole:'customer',requesterType:'customer',customerId:user.uid,requesterId:user.uid,customerName,customerPhone:profile.phone||'',customerEmail:user.email||'',equipmentId:selectedEquipment.id,equipment:selectedEquipment.type||selectedEquipment.equipmentType||selectedEquipment.name||'معدة',equipmentModel:selectedEquipment.model||'',equipmentImage:selectedEquipment.image||selectedEquipment.imageUrl||'',equipmentOwnerId:ownerId,ownerId,operatorId:ownerId,equipmentCity:selectedEquipment.city||'',equipmentLatitude:equipmentCoords(selectedEquipment)?.lat??null,equipmentLongitude:equipmentCoords(selectedEquipment)?.lng??null,equipmentLocationLatitude:equipmentCoords(selectedEquipment)?.lat??null,equipmentLocationLongitude:equipmentCoords(selectedEquipment)?.lng??null,equipmentLocationAddress:selectedEquipment.address||selectedEquipment.locationAddress||selectedEquipment.city||'',customerLocationLatitude:customerLatLng.lat,customerLocationLongitude:customerLatLng.lng,customerLatitude:customerLatLng.lat,customerLongitude:customerLatLng.lng,location:`${customerLatLng.lat.toFixed(6)}, ${customerLatLng.lng.toFixed(6)}`,duration,durationUnit:'hours',hourlyPrice:Number(selectedEquipment.hourlyPrice||selectedEquipment.pricePerHour||selectedEquipment.price||0),price:Math.round(price*100)/100,agreedPrice:Math.round(price*100)/100,notes:$('atharCustomerRequestNotes')?.value.trim()||'',paymentPlan:'cash',paymentMethod:'cash_test',paymentStatus:'awaiting_customer_confirmation',bookingConfirmed:false,contactUnlocked:false,status:'searching',stage:'request_sent',stageLabel:stageNames.request_sent,createdAt:new Date(),updatedAt:new Date(),extensionStatus:'none',extensionHistory:[],schemaVersion:1};const ref=await window.ma3daAddDoc(window.ma3daCollection(window.ma3daDB,'requests'),data);localStorage.setItem('currentRequestId',ref.id);alert('تم إرسال طلبك إلى صاحب المعدة.');await renderCustomerOrder(ref.id);show('atharCustomerOrderScreen');}catch(e){console.error('إرسال طلب العميل:',e);alert(e.message||'تعذر إرسال الطلب. تحقق من صلاحيات Firebase.');}finally{btn.disabled=false;}}
