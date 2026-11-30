@@ -9562,6 +9562,38 @@ document.addEventListener("click", function(event){
     managerLoadEquipment();
   }
 
+  // Capture equipment-management clicks at document level. The original page has
+  // two different entry buttons (dashboard and the legacy equipment details page),
+  // and the legacy page button was not connected to the new multi-equipment editor.
+  // Capture phase prevents stale legacy handlers from switching to the old editor.
+  if(!window.__ma3daEquipmentManagerClickRouter){
+    window.__ma3daEquipmentManagerClickRouter=true;
+    document.addEventListener("click",function(event){
+      const target=event.target && event.target.closest ? event.target.closest(
+        "#operatorEditEquipmentBtn,#editOperatorEquipmentBtn,#mamAddBtn,#ma3daEquipmentManagerScreen button[data-mam-action='edit']"
+      ) : null;
+      if(!target)return;
+      if(target.id==="operatorEditEquipmentBtn" || target.id==="editOperatorEquipmentBtn"){
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        managerOpen();
+        return;
+      }
+      if(target.id==="mamAddBtn"){
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        managerOpenEditor(null);
+        return;
+      }
+      if(target.matches("#ma3daEquipmentManagerScreen button[data-mam-action='edit']")){
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const item=managerEquipmentCache.find(row=>row.id===target.dataset.id);
+        if(item)managerOpenEditor(item);
+      }
+    },true);
+  }
+
   // Replace the old single-equipment editor button handler so it cannot overwrite equipment/{uid}.
   function managerBindOwnerButton(){
     const oldButton=document.getElementById("operatorEditEquipmentBtn");
