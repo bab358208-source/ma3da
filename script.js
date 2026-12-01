@@ -1642,7 +1642,7 @@ if(backPhoneBtn){
 /* LOGOUT HELPER */
  
 async function ma3daLogout(){
-  if(ownerEquipmentLiveWatch!==null){try{navigator.geolocation.clearWatch(ownerEquipmentLiveWatch);}catch(_){}ownerEquipmentLiveWatch=null;ownerEquipmentLiveSharing=false;}
+  try{window.__atharStopOwnerEquipmentLiveWatch?.();}catch(_){}
 
  
   try{
@@ -14472,6 +14472,7 @@ window.calculateMa3daUsageAmount = calculateMa3daUsageAmount;
   const stageNames={request_sent:'تم إرسال الطلب — بانتظار صاحب المعدة',accepted:'قبل صاحب المعدة — بانتظار تأكيد الحجز بالكاش',booking_confirmed:'تم تأكيد الحجز — بيانات التواصل متاحة',arrived:'أكد صاحب المعدة الوصول — بانتظار رمز OTP',otp_verified:'تم التحقق من الرمز — جاهز لبدء العمل',working:'العمل جارٍ',work_finished:'انتهى العمل — بانتظار مراجعة العميل',amount_review:'العميل يراجع المبلغ والمدة',disputed:'اعتراض قيد مراجعة الدعم',settlement_confirmed:'أكد العميل التسوية',settled:'اكتملت التسوية — بانتظار التقييم',rated:'تم التقييم',extension_pending:'طلب التمديد بانتظار صاحب المعدة',rejected:'تم رفض الطلب',cancelled:'تم إلغاء الطلب'};
   let requestMap=null,requestMarkers=[],selectedEquipment=null,customerPin=null,customerLatLng=null,chatUnsub=null,activeRequest=null,activeChatReturnScreen='atharCustomerOrderScreen',orderUnsub=null,listeningRequestId=null,ownerWatchId=null,ownerWatchRequestId=null,lastOwnerLocation=null,lastOwnerLocationAt=0;
   let ownerEquipmentLiveWatch=null,ownerEquipmentLiveSharing=false;
+  window.__atharStopOwnerEquipmentLiveWatch=()=>{if(ownerEquipmentLiveWatch!==null){try{navigator.geolocation.clearWatch(ownerEquipmentLiveWatch);}catch(_){}}ownerEquipmentLiveWatch=null;ownerEquipmentLiveSharing=false;};
 
   const style=document.createElement('style');style.id='athar-customer-lifecycle-styles';style.textContent=`
   #atharCustomerRequestScreen,#atharCustomerOrderScreen{direction:rtl;text-align:right;max-width:900px;margin:0 auto;padding:14px;color:#171717}
