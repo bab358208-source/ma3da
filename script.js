@@ -1127,22 +1127,53 @@ async function saveEquipment(){
     return true;
   };
 
-  const saveToFirebase =
-    async()=>{
- 
-      const ref =
-        window.ma3daDoc(
-          window.ma3daDB,
-          "equipment",
-          user.uid
-        );
- 
-      await window.ma3daSetDoc(
-        ref,
-        equipment
-      );
- 
-    };
+  // حفظ آمن متوافق مع قواعد Firestore:
+  // المعدة الجديدة تُنشأ كطلب اعتماد، أما المعدة الموجودة فتُرسل تغييراتها للمراجعة.
+  const saveToFirebase = async()=>{
+    const ref = window.ma3daDoc(window.ma3daDB, "equipment", user.uid);
+    const existingSnap = await window.ma3daGetDoc(ref);
+    const now = Date.now();
+
+    if (existingSnap && existingSnap.exists()) {
+      const existing = existingSnap.data() || {};
+      const ownsExisting = existing.ownerId === user.uid
+        || existing.operatorId === user.uid
+        || existing.userId === user.uid;
+      if (!ownsExisting) {
+        throw new Error("لا يمكن تعديل هذه المعدة لأن ملكيتها لا تطابق حسابك.");
+      }
+      await window.ma3daUpdateDoc(ref, {
+        ownerId: user.uid,
+        ownerEmail: user.email || equipment.ownerEmail || "",
+        pendingChanges: {
+          type: equipment.type,
+          model: equipment.model,
+          year: equipment.year,
+          city: equipment.city,
+          locationAddress: equipment.locationAddress,
+          availability: equipment.availability,
+          hourlyPrice: equipment.hourlyPrice,
+          image: equipment.image || ""
+        },
+        editStatus: "pending",
+        editRequestedAt: now
+      });
+      return { reviewPending: true };
+    }
+
+    // إنشاء جديد فقط: تبقى موافقة التسجيل مطلوبة حسب قواعد الأمان الحالية.
+    await window.ma3daSetDoc(ref, {
+      ...equipment,
+      ownerId: user.uid,
+      operatorId: user.uid,
+      userId: user.uid,
+      verificationStatus: "pending",
+      equipmentStatus: "pending_review",
+      createdAt: now,
+      updatedAt: now
+    });
+    return { reviewPending: true, newEquipment: true };
+  };
  
   const file =
     imageInput?.files[0];
@@ -1152,7 +1183,7 @@ async function saveEquipment(){
     try{
       if(await saveNewRegistrationEquipment()) return;
  
-      await saveToFirebase();
+      const saveResult = await saveToFirebase();
  
       localStorage.setItem(
         "myEquipment",
@@ -1162,7 +1193,9 @@ async function saveEquipment(){
       );
  
       alert(
-        "تم حفظ المعدة بنجاح 🚜"
+        saveResult?.newEquipment
+          ? "تم إرسال المعدة للمراجعة. ستظهر للعملاء بعد اعتماد الدعم."
+          : "تم إرسال تعديلات المعدة للمراجعة. ستُحدّث بياناتها بعد اعتماد الدعم."
       );
  
       await displayMyEquipment();
@@ -1178,7 +1211,7 @@ async function saveEquipment(){
       );
  
       alert(
-        "تعذر حفظ المعدة في قاعدة البيانات"
+        "تعذر حفظ المعدة.\n" + (error?.code || "") + "\n" + (error?.message || "تحقق من صلاحيات Firebase.")
       );
  
     }
@@ -1254,7 +1287,7 @@ async function saveEquipment(){
         try{
           if(await saveNewRegistrationEquipment()) return;
  
-          await saveToFirebase();
+          const saveResult = await saveToFirebase();
  
           localStorage.setItem(
             "myEquipment",
@@ -1264,7 +1297,9 @@ async function saveEquipment(){
           );
  
           alert(
-            "تم حفظ المعدة بنجاح 🚜"
+            saveResult?.newEquipment
+              ? "تم إرسال المعدة للمراجعة. ستظهر للعملاء بعد اعتماد الدعم."
+              : "تم إرسال تعديلات المعدة للمراجعة. ستُحدّث بياناتها بعد اعتماد الدعم."
           );
  
           await displayMyEquipment();
@@ -1280,7 +1315,7 @@ async function saveEquipment(){
           );
  
           alert(
-            "تعذر حفظ المعدة في قاعدة البيانات"
+            "تعذر حفظ المعدة.\n" + (error?.code || "") + "\n" + (error?.message || "تحقق من صلاحيات Firebase.")
           );
  
         }
@@ -9507,20 +9542,46 @@ document.addEventListener("click", function(event){
         ));
       }
       const now=Date.now();
+      const savedLat=Number(managerEquipmentCoordinates?.latitude??managerEquipmentCoordinates?.lat);
+      const savedLng=Number(managerEquipmentCoordinates?.longitude??managerEquipmentCoordinates?.lng);
+      if(!Number.isFinite(savedLat)||!Number.isFinite(savedLng)||Math.abs(savedLat)>90||Math.abs(savedLng)>180)throw new Error("إحداثيات موقع المعدة غير صحيحة. حدّد الموقع مرة أخرى.");
+      const savedCoordinates={latitude:savedLat,longitude:savedLng};
       const base={type,model,year,city,plateNumber,hourlyPrice,availability,image:managerImageData||"",ownerId:user.uid,operatorId:user.uid,userId:user.uid,ownerEmail:user.email||"",updatedAt:now,
-      latitude:managerEquipmentCoordinates?.latitude??managerEquipmentCoordinates?.lat??null,longitude:managerEquipmentCoordinates?.longitude??managerEquipmentCoordinates?.lng??null,
-      locationLatitude:managerEquipmentCoordinates?.latitude??managerEquipmentCoordinates?.lat??null,locationLongitude:managerEquipmentCoordinates?.longitude??managerEquipmentCoordinates?.lng??null,
-      equipmentLocationLatitude:managerEquipmentCoordinates?.latitude??managerEquipmentCoordinates?.lat??null,equipmentLocationLongitude:managerEquipmentCoordinates?.longitude??managerEquipmentCoordinates?.lng??null,
-      coordinates:managerEquipmentCoordinates?{latitude:managerEquipmentCoordinates.latitude??managerEquipmentCoordinates.lat,longitude:managerEquipmentCoordinates.longitude??managerEquipmentCoordinates.lng}:null};
+      equipmentLatitude:savedLat,equipmentLongitude:savedLng,
+      latitude:savedLat,longitude:savedLng,
+      locationLatitude:savedLat,locationLongitude:savedLng,
+      equipmentLocationLatitude:savedLat,equipmentLocationLongitude:savedLng,
+      coordinates:savedCoordinates, equipmentCoordinates:savedCoordinates};
       if(managerSelectedEquipmentId){
         const existing=managerSelectedEquipmentData||{};
-        const pendingChanges={...base,requestedAt:now,requestedBy:user.uid};
+        const existingOwner=existing.ownerId||existing.operatorId||existing.userId||"";
+        if(existingOwner!==user.uid) throw new Error("لا يمكن تعديل المعدة لأن ملكيتها لا تطابق حسابك الحالي.");
+        if(typeof window.ma3daUpdateDoc!=="function") throw new Error("خدمة تحديث بيانات المعدة غير جاهزة. أعد تحميل التطبيق.");
+        const pendingChanges={
+          type,model,year,city,plateNumber,hourlyPrice,availability,
+          image:managerImageData||"",
+          equipmentLatitude:savedLat,equipmentLongitude:savedLng,
+          latitude:savedLat,longitude:savedLng,
+          locationLatitude:savedLat,locationLongitude:savedLng,
+          equipmentLocationLatitude:savedLat,equipmentLocationLongitude:savedLng,
+          coordinates:savedCoordinates,equipmentCoordinates:savedCoordinates,
+          requestedAt:now,requestedBy:user.uid
+        };
         const ref=window.ma3daDoc(window.ma3daDB,"equipment",managerSelectedEquipmentId);
-        await window.ma3daSetDoc(ref,{...existing,ownerId:user.uid,ownerEmail:user.email||existing.ownerEmail||"",pendingChanges,editStatus:"pending",editRequestedAt:now},{merge:true});
+        // Update only the exact fields permitted by the owner Firestore rule.
+        // Never resend the complete existing document during an owner edit.
+        await window.ma3daUpdateDoc(ref,{
+          ownerId:user.uid,
+          ownerEmail:user.email||existing.ownerEmail||"",
+          pendingChanges,
+          editStatus:"pending",
+          editRequestedAt:now
+        });
         alert("تم إرسال التعديلات إلى موظفي الدعم للمراجعة. ستبقى البيانات الحالية كما هي حتى الموافقة.");
       }else{
-        await window.ma3daAddDoc(window.ma3daCollection(window.ma3daDB,"equipment"),{...base,createdAt:now,verificationStatus:"pending",equipmentStatus:"active",editStatus:"none"});
-        alert("تمت إضافة المعدة وإرسالها للمراجعة.");
+        const newEquipment={...base,createdAt:now,verificationStatus:"pending",equipmentStatus:"pending_review",editStatus:"none"};
+        await window.ma3daAddDoc(window.ma3daCollection(window.ma3daDB,"equipment"),newEquipment);
+        alert("تم إرسال المعدة الجديدة إلى موظفي الدعم للمراجعة. لن تظهر للعملاء قبل اعتمادها.");
       }
       screen.querySelector("#mamEditorCard").style.display="none";
       await managerLoadEquipment();
@@ -10058,7 +10119,7 @@ async function staffTicketRows(){
     try{
       await waitForFirebase();
       const snap=await window.ma3daGetDocs(window.ma3daCollection(window.ma3daDB,'equipment'));
-      const rows=[];snap.forEach(d=>{const x=d.data()||{};if((x.editStatus==='pending'&&x.pendingChanges)||((x.verificationStatus==='pending'||!x.verificationStatus)&&!x.pendingChanges&&x.equipmentStatus!=='cancelled'))rows.push({id:d.id,...x,_reviewKind:x.pendingChanges?'edit':'new'});});
+      const rows=[];snap.forEach(d=>{const x=d.data()||{};const verification=String(x.verificationStatus||'').toLowerCase();const waitingForInitialReview=['pending','pending_verification','pending_approval'].includes(verification)||(!verification&&x.equipmentStatus!=='cancelled');if((x.editStatus==='pending'&&x.pendingChanges)||(waitingForInitialReview&&!x.pendingChanges&&x.equipmentStatus!=='cancelled'))rows.push({id:d.id,...x,_reviewKind:x.pendingChanges?'edit':'new'});});
       rows.sort((a,b)=>(Number(b.editRequestedAt||b.createdAt||b.requestedAt||0)-Number(a.editRequestedAt||a.createdAt||a.requestedAt||0)));
       target.innerHTML=rows.length?rows.map(x=>{
         const c=x.pendingChanges||x;
@@ -10081,7 +10142,12 @@ async function staffTicketRows(){
       const now=new Date();
       if(approve){
         const c=item.pendingChanges;
-        const allowed={type:c.type,model:c.model,year:c.year,city:c.city,plateNumber:c.plateNumber,equipmentNumber:c.equipmentNumber,hourlyPrice:c.hourlyPrice,availability:c.availability,image:c.image};
+        const allowed={type:c.type,model:c.model,year:c.year,city:c.city,plateNumber:c.plateNumber,equipmentNumber:c.equipmentNumber,hourlyPrice:c.hourlyPrice,availability:c.availability,image:c.image,
+          equipmentLatitude:c.equipmentLatitude,equipmentLongitude:c.equipmentLongitude,
+          latitude:c.latitude,longitude:c.longitude,
+          locationLatitude:c.locationLatitude,locationLongitude:c.locationLongitude,
+          equipmentLocationLatitude:c.equipmentLocationLatitude,equipmentLocationLongitude:c.equipmentLocationLongitude,
+          coordinates:c.coordinates,equipmentCoordinates:c.equipmentCoordinates};
         Object.keys(allowed).forEach(k=>{if(allowed[k]===undefined)delete allowed[k];});
         await window.ma3daUpdateDoc(ref,{...allowed,pendingChanges:null,editStatus:'approved',editReviewedAt:now,editReviewedBy:user.uid,editReviewNote:'تمت الموافقة على التعديل',updatedAt:Date.now()});
         alert('تمت الموافقة على التعديل وتحديث بيانات المعدة المعتمدة.');
@@ -14601,15 +14667,15 @@ window.calculateMa3daUsageAmount = calculateMa3daUsageAmount;
     const type=$('atharCustomerEquipmentType')?.value;const duration=Number($('atharCustomerDuration')?.value);
     if(!type)throw new Error('اختر نوع المعدة أولًا.');if(!customerLatLng)throw new Error('حدد موقع تنفيذ العمل أولًا.');if(!Number.isFinite(duration)||duration<1||duration>1000)throw new Error('اختر مدة عمل صحيحة.');
     selectedEquipment=null;const send=$('atharSendCustomerRequestBtn');if(send)send.disabled=true;$('atharResultsEquipmentType').textContent=type;$('atharResultsDuration').textContent=duration+' ساعة';show('atharCustomerEquipmentResultsScreen');
-    const box=$('atharEquipmentChoices');box.innerHTML='<div class="card">جارٍ تحميل المعدات ذات الموقع المباشر…</div>';requestMarkers.forEach(m=>{try{m.remove();}catch(_){}});requestMarkers=[];
+    const box=$('atharEquipmentChoices');box.innerHTML='<div class="card">جارٍ تحميل المعدات المعتمدة القريبة…</div>';requestMarkers.forEach(m=>{try{m.remove();}catch(_){}});requestMarkers=[];
     const norm=v=>String(v||'').trim().toLocaleLowerCase('ar');const now=Date.now();
-    const rows=availableEquipmentRows.filter(e=>norm(e.type||e.equipmentType||e.name)===norm(type)).map(e=>{const c=equipmentCoords(e);const liveLat=e.ownerLiveLatitude??e.liveLatitude??e.currentLatitude;const liveLng=e.ownerLiveLongitude??e.liveLongitude??e.currentLongitude;const live=(Number.isFinite(Number(liveLat))&&Number.isFinite(Number(liveLng))&&Math.abs(Number(liveLat))<=90&&Math.abs(Number(liveLng))<=180)?{lat:Number(liveLat),lng:Number(liveLng)}:null;const updated=e.ownerLiveLocationUpdatedAt||e.liveLocationUpdatedAt||e.locationUpdatedAt;const updatedMs=updated?.toMillis?updated.toMillis():updated?.toDate?updated.toDate().getTime():typeof updated==='number'?updated:new Date(updated||0).getTime();const isLive=!!(e.ownerTrackingActive||e.liveLocationActive||e.locationSharingActive)&&!!live&&Number.isFinite(updatedMs)&&now-updatedMs<=120000;return{...e,_coords:isLive?live:null,_distance:isLive?distanceKm(customerLatLng,live):null,_live:isLive,_fallbackCoords:c};}).filter(e=>e._live).sort((a,b)=>a._distance-b._distance);
+    const rows=availableEquipmentRows.filter(e=>norm(e.type||e.equipmentType||e.name)===norm(type)).map(e=>{const fixed=equipmentCoords(e);const liveLat=e.ownerLiveLatitude??e.liveLatitude??e.currentLatitude;const liveLng=e.ownerLiveLongitude??e.liveLongitude??e.currentLongitude;const live=(Number.isFinite(Number(liveLat))&&Number.isFinite(Number(liveLng))&&Math.abs(Number(liveLat))<=90&&Math.abs(Number(liveLng))<=180&&(Number(liveLat)!==0||Number(liveLng)!==0))?{lat:Number(liveLat),lng:Number(liveLng)}:null;const updated=e.ownerLiveLocationUpdatedAt||e.liveLocationUpdatedAt||e.locationUpdatedAt;const updatedMs=updated?.toMillis?updated.toMillis():updated?.toDate?updated.toDate().getTime():typeof updated==='number'?updated:new Date(updated||0).getTime();const isLive=!!(e.ownerTrackingActive||e.liveLocationActive||e.locationSharingActive)&&!!live&&Number.isFinite(updatedMs)&&now-updatedMs<=120000;const coords=isLive?live:fixed;return{...e,_coords:coords,_distance:coords?distanceKm(customerLatLng,coords):Number.POSITIVE_INFINITY,_live:isLive,_fallbackCoords:fixed};}).filter(e=>!!e._coords).sort((a,b)=>a._distance-b._distance);
     customerEquipmentCarouselRows=rows;customerEquipmentCarouselIndex=0;box.innerHTML='';
     // Initialize the map even when no owner is currently sharing a live location.
     // The customer map must remain visible; an empty live-results list must not erase it.
     try{await initResultsMap();}catch(initialMapError){console.warn('تعذر تهيئة خريطة النتائج:',initialMapError);}
-    if(!rows.length){box.innerHTML='<div class="card">لا توجد معدات من هذا النوع أصحابها يشاركون الموقع المباشر الآن. ستبقى الخريطة ظاهرة، ولن يتم عرض موقع قديم أو غير مؤكد.</div>';const pos=$('atharEquipmentCarouselPosition');if(pos)pos.textContent='0 / 0';return;}
-    // Load operator profile data before presenting carousel; equipment rows remain sorted by live distance.
+    if(!rows.length){box.innerHTML='<div class="card">لا توجد معدات معتمدة من هذا النوع لها موقع محفوظ على الخريطة حتى الآن.</div>';const pos=$('atharEquipmentCarouselPosition');if(pos)pos.textContent='0 / 0';return;}
+    // Load operator profile data before presenting carousel; equipment rows use live location when fresh, otherwise the saved approved equipment location.
     await Promise.all(rows.map(async e=>{const ownerId=e.ownerId||e.operatorId||e.userId;if(ownerId&&!e.ownerName&&!e.operatorName){try{const os=await window.ma3daGetDoc(window.ma3daDoc(window.ma3daDB,'operators',ownerId));if(os.exists()){const o=os.data()||{};e._ownerName=o.name||o.fullName||'';e._ownerRating=o.averageRating??o.rating;e._ownerRatingCount=o.ratingsCount??o.reviewCount??o.ratingCount;}}catch(err){console.warn('تعذر تحميل بيانات صاحب المعدة:',err);}}}));
     renderCustomerEquipmentCarousel();
     try{const L=await loadLeaflet();await initResultsMap();if(!requestMap)return;const bounds=[];if(customerLatLng)bounds.push(L.latLng(customerLatLng.lat,customerLatLng.lng));for(const e of rows){const c=e._coords;const marker=L.marker([c.lat,c.lng],{title:e.ownerName||e._ownerName||'صاحب المعدة'}).addTo(requestMap);marker.bindPopup('<div dir="rtl"><strong>'+esc(e.ownerName||e._ownerName||'صاحب المعدة')+'</strong><div>'+esc(e.type||e.equipmentType||'معدة')+'</div><div>المسافة: '+e._distance.toFixed(2)+' كم</div><div>السعر: '+money(Number(e.hourlyPrice||e.pricePerHour||e.price||0))+' ريال/ساعة</div></div>');marker.on('click',()=>{customerEquipmentCarouselIndex=rows.findIndex(x=>x.id===e.id);renderCustomerEquipmentCarousel();selectEquipment(e);});requestMarkers.push(marker);bounds.push(L.latLng(c.lat,c.lng));}if(bounds.length>1)requestMap.fitBounds(L.latLngBounds(bounds).pad(.15),{maxZoom:14});else requestMap.setView(bounds[0],14);setTimeout(()=>requestMap.invalidateSize(),150);}catch(mapError){console.warn('تعذر تحميل خريطة النتائج:',mapError);const mapEl=$('atharCustomerResultsMap');if(mapEl)mapEl.innerHTML='<div class="card">تعذر تحميل الخريطة مؤقتًا، بطاقة المعدة متاحة للاختيار.</div>';}
