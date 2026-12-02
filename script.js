@@ -885,6 +885,19 @@ async function atharCreateFinalRegistration({role,personalData,equipment=null,pr
     createdAt:draft.createdAt||now,updatedAt:now
   };
   await window.ma3daSetDoc(window.ma3daDoc(window.ma3daDB,"registrationRequests",user.uid),request,{merge:true});
+  // إثبات الملكية أثناء التسجيل محفوظ في مجموعة مستقلة تماماً عن المعدات التشغيلية.
+  if(role==="operator" && equipment){
+    await window.ma3daSetDoc(window.ma3daDoc(window.ma3daDB,"registrationEquipment",user.uid),{
+      ...equipment,
+      ownerId:user.uid,
+      operatorId:user.uid,
+      ownerEmail:draft.email,
+      registrationRequestId:user.uid,
+      status:"pending_support",
+      createdAt:now,
+      updatedAt:now
+    },{merge:true});
+  }
   atharSetPendingRegistration({uid:user.uid,name:draft.name,phone:draft.phone,email:draft.email,role,newRegistration:true,stage:"submitted",createdAt:draft.createdAt||now,submittedAt:now});
   atharRegistrationDraft=null;
   try{await window.ma3daSignOut?.();}catch(signOutError){console.warn("تعذر تسجيل الخروج بعد إرسال طلب التسجيل:",signOutError);}
@@ -10225,7 +10238,7 @@ async function staffTicketRows(){
       const snap=await window.ma3daGetDoc(ref);
       if(!snap.exists())throw new Error('المعدة غير موجودة.');
       const item=snap.data()||{};
-      if(item.pendingChanges || (item.verificationStatus!=='pending' && item.verificationStatus==='verified'))throw new Error('هذه المعدة لم تعد بانتظار الاعتماد.');
+      if(item.pendingChanges || !['pending','pending_verification','pending_approval'].includes(String(item.verificationStatus||'pending')))throw new Error('هذه المعدة لم تعد بانتظار الاعتماد.');
       let reason='';
       if(!approve){reason=prompt('اكتب سبب رفض إضافة المعدة ليظهر لصاحبها:');if(reason===null)return;if(!reason.trim())throw new Error('سبب الرفض مطلوب.');}
       const now=new Date();
@@ -14511,17 +14524,19 @@ window.calculateMa3daUsageAmount = calculateMa3daUsageAmount;
     target.innerHTML=items.sort((a,b)=>waitMs(b)-waitMs(a)).map(x=>{const p=x.personalData||{},d=x.equipment||x.project||{},hours=Math.floor(waitMs(x)/3600000);return `<article class="support-row"><div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap"><h3>${x.role==='operator'?'تسجيل صاحب معدة':'تسجيل صاحب / مسؤول مشروع'}</h3><span class="support-badge">${x.status==='pending_support'?'بانتظار المراجعة': 'يحتاج متابعة'}</span></div><p><b>الاسم:</b> ${esc(p.name||p.company||'غير مسجل')} · <b>الجوال:</b> ${esc(p.phone||'—')} · <b>البريد:</b> ${esc(p.email||'—')}</p><p><b>${x.role==='operator'?'المعدة':'المشروع'}:</b> ${esc(d.type||d.name||d.projectName||'—')} ${esc(d.model||'')} · <b>المدينة:</b> ${esc(d.city||p.city||'—')}</p><p><b>تاريخ الإرسال:</b> ${dateLabel(x.submittedAt||x.createdAt)} · <b>مدة الانتظار:</b> ${hours} ساعة</p><button type="button" class="support-btn support-primary" data-athar-support-open="${esc(x.id)}">فتح تفاصيل الطلب</button></article>`}).join('');
   }
   async function loadSupport(){if(!await requireSupportEmployee())return;const target=$('supportRegistrationsList');if(target)target.textContent='جارٍ تحميل التسجيلات...';try{renderSupport(await rows());}catch(e){if(target)target.textContent=e.message||'تعذر تحميل التسجيلات.';}}
-  async function supportDecision(id,approved){if(!$('supportDashboardScreen')?.classList.contains('active'))throw new Error('هذا الإجراء مخصص لموظفي الدعم.');if(!await requireSupportEmployee())throw new Error('يجب تسجيل الدخول بحساب موظف دعم معتمد.');const u=await user();if(!u?.uid)throw new Error('سجّل الدخول أولًا.');const ref=window.ma3daDoc(window.ma3daDB,'registrationRequests',id),snap=await window.ma3daGetDoc(ref);if(!snap.exists())throw new Error('طلب التسجيل غير موجود.');const x=snap.data()||{};if(x.status!=='pending_support')throw new Error('حالة الطلب تغيرت. حدّث القائمة.');let reason='';if(!approved){reason=String(prompt('اكتب سبب الرفض المبدئي:')||'').trim();if(!reason)throw new Error('سبب الرفض مطلوب.');}const now=Date.now();await window.ma3daUpdateDoc(ref,{status:approved?'support_approved':'support_rejected',supportReviewedBy:u.email||u.uid,supportReviewedByUid:u.uid,supportReviewedAt:now,supportReason:reason||'',updatedAt:now});}
+  async function supportDecision(id,approved){if(!$('supportDashboardScreen')?.classList.contains('active'))throw new Error('هذا الإجراء مخصص لموظفي الدعم.');if(!await requireSupportEmployee())throw new Error('يجب تسجيل الدخول بحساب موظف دعم معتمد.');const u=await user();if(!u?.uid)throw new Error('سجّل الدخول أولًا.');const ref=window.ma3daDoc(window.ma3daDB,'registrationRequests',id),snap=await window.ma3daGetDoc(ref);if(!snap.exists())throw new Error('طلب التسجيل غير موجود.');const x=snap.data()||{};if(x.status!=='pending_support')throw new Error('حالة الطلب تغيرت. حدّث القائمة.');let reason='';if(!approved){reason=String(prompt('اكتب سبب الرفض المبدئي:')||'').trim();if(!reason)throw new Error('سبب الرفض مطلوب.');}const now=Date.now();await window.ma3daUpdateDoc(ref,{status:approved?'support_approved':'support_rejected',supportReviewedBy:u.email||u.uid,supportReviewedByUid:u.uid,supportReviewedAt:now,supportReason:reason||'',updatedAt:now});if(x.role==='operator'){const proofRef=window.ma3daDoc(window.ma3daDB,'registrationEquipment',id),proofSnap=await window.ma3daGetDoc(proofRef);if(proofSnap.exists())await window.ma3daUpdateDoc(proofRef,{status:approved?'support_approved':'support_rejected',supportReviewedBy:u.email||u.uid,supportReviewedByUid:u.uid,supportReviewedAt:now,supportReason:reason||'',updatedAt:now});}}
   async function finalDecision(id,approved){if(!$('ownerAdminDetails')||$('ownerAdminDetails').hidden)throw new Error('افتح قسم موظفي الدعم والشكاوى من بوابة مالك التطبيق.');const u=await user();if(!u?.uid)throw new Error('سجّل الدخول بحساب مالك التطبيق.');const staffSnap=await window.ma3daGetDoc(window.ma3daDoc(window.ma3daDB,'supportStaff',u.uid));if(!staffSnap.exists()||staffSnap.data()?.role!=='owner'||staffSnap.data()?.active===false)throw new Error('هذا القرار مخصص لمالك التطبيق فقط.');const ref=window.ma3daDoc(window.ma3daDB,'registrationRequests',id),snap=await window.ma3daGetDoc(ref);if(!snap.exists())throw new Error('طلب التسجيل غير موجود.');const x=snap.data()||{};if(!['support_approved','pending_owner'].includes(x.status))throw new Error('يجب أن يقبل موظف الدعم الطلب مبدئيًا قبل الاعتماد النهائي.');let reason='';if(!approved){reason=String(prompt('اكتب سبب رفض التسجيل:')||'').trim();if(!reason)throw new Error('سبب الرفض مطلوب.');}
     const now=Date.now(),update={status:approved?'owner_approved':'owner_rejected',updatedAt:now,ownerReviewedBy:u.email||u.uid,ownerReviewedByUid:u.uid,ownerReviewedAt:now,finalDecisionBy:u.uid,finalDecisionAt:now};if(reason)update.ownerReason=reason;
     if(approved){const p=x.personalData||{};if(!x.uid)throw new Error('رقم حساب مقدم الطلب غير موجود في سجل التسجيل.');if(x.role==='operator'){
       await window.ma3daSetDoc(window.ma3daDoc(window.ma3daDB,'operators',x.uid),{uid:x.uid,operatorId:x.uid,name:p.name||'',phone:p.phone||'',city:p.city||'',email:p.email||u.email||'',approved:true,updatedAt:now},{merge:true});
-      await window.ma3daSetDoc(window.ma3daDoc(window.ma3daDB,'equipment',x.uid),{...(x.equipment||{}),ownerId:x.uid,operatorId:x.uid,ownerEmail:p.email||'',verificationStatus:'pending_verification',approved:true,updatedAt:now},{merge:true});
+      // لا ننشئ سجلاً تشغيلياً هنا؛ إثبات الملكية محفوظ في registrationEquipment.
+
     }else{
       await window.ma3daSetDoc(window.ma3daDoc(window.ma3daDB,'contractors',x.uid),{uid:x.uid,name:p.name||'',phone:p.phone||'',city:p.city||'',company:p.company||'',email:p.email||'',role:'contractor',approved:true,updatedAt:now},{merge:true});
       const project=x.project||{};await window.ma3daSetDoc(window.ma3daDoc(window.ma3daDB,'projects',`registration_${x.uid}`),{...project,contractorId:x.uid,ownerId:x.uid,status:'active',createdAt:new Date(now),updatedAt:new Date(now)},{merge:true});
     }}
     await window.ma3daUpdateDoc(ref,update);
+    if(x.role==='operator'){const proofRef=window.ma3daDoc(window.ma3daDB,'registrationEquipment',x.uid),proofSnap=await window.ma3daGetDoc(proofRef);if(proofSnap.exists())await window.ma3daUpdateDoc(proofRef,{status:approved?'owner_approved':'owner_rejected',ownerReviewedBy:u.email||u.uid,ownerReviewedByUid:u.uid,ownerReviewedAt:now,ownerReason:reason||'',updatedAt:now});}
   }
   function updateCompareBar(){const bar=$('atharRegistrationCompareBar');if(!bar)return;bar.hidden=compareSelection.length===0;$('atharRegistrationCompareCount').textContent=`تم اختيار ${compareSelection.length} من صورتين`;$('atharRegistrationCompareBtn').disabled=compareSelection.length!==2;}
   function showImage(img){const dialog=$('atharRegistrationImageDialog'),preview=$('atharRegistrationImagePreview');if(!img||!dialog||!preview)return;zoomScale=1;preview.src=img.src;preview.style.width='auto';preview.style.height='auto';preview.style.maxWidth='100%';preview.style.maxHeight='100%';$('atharRegistrationImageTitle').textContent=img.dataset.imageTitle||'معاينة الصورة';dialog.showModal?.();}
