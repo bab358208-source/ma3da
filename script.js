@@ -75,11 +75,17 @@ window.ATHAR_EQUIPMENT_CATALOG = [
   {name:'باكهو',image:'backhoe-loader.webp'},
   {name:'أخرى',image:'loader.webp'}
 ];
+window.atharEquipmentTypeOf = function(e){
+  if(typeof e==='string') return e.trim();
+  return String(e?.type||e?.equipmentType||e?.machineType||e?.equipmentCategory||e?.name||'').trim();
+};
 window.atharEquipmentImageForType = function(type){
-  const raw=String(type||'').trim();
-  const exact=window.ATHAR_EQUIPMENT_CATALOG.find(x=>x.name===raw);
-  const normalized=raw.replace(/[\s_-]+/g,'').toLowerCase();
-  const match=exact||window.ATHAR_EQUIPMENT_CATALOG.find(x=>x.name.replace(/[\s_-]+/g,'').toLowerCase()===normalized);
+  const raw=window.atharEquipmentTypeOf(type);
+  const normalize=v=>String(v||'').replace(/[\s_-]+/g,'').replace(/[أإآ]/g,'ا').toLocaleLowerCase('ar');
+  const aliases={'شيول':'loader.webp','لودر':'loader.webp','حفار':'excavator.webp','بوكلين':'excavator.webp','شيولصغير':'skid-steer.webp','لودرانزلاقي':'skid-steer.webp'};
+  const normalized=normalize(raw);
+  if(aliases[normalized]) return 'equipment-images/'+aliases[normalized];
+  const match=window.ATHAR_EQUIPMENT_CATALOG.find(x=>normalize(x.name)===normalized);
   return 'equipment-images/'+(match?match.image:'loader.webp');
 };
 
@@ -14682,7 +14688,7 @@ window.calculateMa3daUsageAmount = calculateMa3daUsageAmount;
     const i=Math.max(0,Math.min(customerEquipmentCarouselIndex,rows.length-1));customerEquipmentCarouselIndex=i;const e=rows[i];
     const ownerName=e.ownerName||e.operatorName||e._ownerName||'صاحب المعدة';
     const rating=e.averageRating??e.rating??e._ownerRating;const count=e.ratingsCount??e.reviewCount??e.ratingCount??e._ownerRatingCount;
-    const image=e.image||e.imageUrl||e.photoURL||e.photoUrl||window.atharEquipmentImageForType(e.type||e.equipmentType||e.name);const hourly=Number(e.hourlyPrice||e.pricePerHour||e.price||0);
+    const equipmentType=window.atharEquipmentTypeOf(e);const image=window.atharEquipmentImageForType(equipmentType)||e.image||e.imageUrl||e.photoURL||e.photoUrl;const hourly=Number(e.hourlyPrice||e.pricePerHour||e.price||0);
     const card=document.createElement('article');card.className='athar-result-card athar-result-choice'+(selectedEquipment?.id===e.id?' selected':'');card.dataset.equipmentId=e.id;
     card.innerHTML=(image?'<img src="'+esc(image)+'" alt="صورة المعدة">':'<div style="display:grid;place-items:center;background:#f4eddf;border-radius:11px;font-size:34px;min-height:100px">🚜</div>')+
       '<div><strong>'+esc(ownerName)+'</strong><div>'+esc(e.type||e.equipmentType||'معدة')+'</div><div class="athar-result-meta"><span>📍 '+esc(e.city||e.address||'')+'</span><span>↔ '+e._distance.toFixed(2)+' كم</span><span>💰 '+money(hourly)+' ريال/ساعة</span><span>⭐ '+(rating==null?'غير متوفر':esc(String(rating)))+(count==null?'':' ('+esc(String(count))+' تقييم)')+'</span></div></div><button type="button" class="main-btn">اختيار هذه المعدة</button>';
@@ -14697,7 +14703,7 @@ window.calculateMa3daUsageAmount = calculateMa3daUsageAmount;
     selectedEquipment=null;const send=$('atharSendCustomerRequestBtn');if(send)send.disabled=true;$('atharResultsEquipmentType').textContent=type;$('atharResultsDuration').textContent=duration+' ساعة';show('atharCustomerEquipmentResultsScreen');
     const box=$('atharEquipmentChoices');box.innerHTML='<div class="card">جارٍ تحميل المعدات المعتمدة القريبة…</div>';requestMarkers.forEach(m=>{try{m.remove();}catch(_){}});requestMarkers=[];
     const norm=v=>String(v||'').trim().toLocaleLowerCase('ar');const now=Date.now();
-    const rows=availableEquipmentRows.filter(e=>norm(e.type||e.equipmentType||e.name)===norm(type)).map(e=>{const fixed=equipmentCoords(e);const liveLat=e.ownerLiveLatitude??e.liveLatitude??e.currentLatitude;const liveLng=e.ownerLiveLongitude??e.liveLongitude??e.currentLongitude;const live=(Number.isFinite(Number(liveLat))&&Number.isFinite(Number(liveLng))&&Math.abs(Number(liveLat))<=90&&Math.abs(Number(liveLng))<=180&&(Number(liveLat)!==0||Number(liveLng)!==0))?{lat:Number(liveLat),lng:Number(liveLng)}:null;const updated=e.ownerLiveLocationUpdatedAt||e.liveLocationUpdatedAt||e.locationUpdatedAt;const updatedMs=updated?.toMillis?updated.toMillis():updated?.toDate?updated.toDate().getTime():typeof updated==='number'?updated:new Date(updated||0).getTime();const isLive=!!(e.ownerTrackingActive||e.liveLocationActive||e.locationSharingActive)&&!!live&&Number.isFinite(updatedMs)&&now-updatedMs<=120000;const coords=isLive?live:fixed;return{...e,_coords:coords,_distance:coords?distanceKm(customerLatLng,coords):Number.POSITIVE_INFINITY,_live:isLive,_fallbackCoords:fixed};}).filter(e=>!!e._coords).sort((a,b)=>a._distance-b._distance);
+    const rows=availableEquipmentRows.filter(e=>norm(window.atharEquipmentTypeOf(e))===norm(type)).map(e=>{const fixed=equipmentCoords(e);const liveLat=e.ownerLiveLatitude??e.liveLatitude??e.currentLatitude;const liveLng=e.ownerLiveLongitude??e.liveLongitude??e.currentLongitude;const live=(Number.isFinite(Number(liveLat))&&Number.isFinite(Number(liveLng))&&Math.abs(Number(liveLat))<=90&&Math.abs(Number(liveLng))<=180&&(Number(liveLat)!==0||Number(liveLng)!==0))?{lat:Number(liveLat),lng:Number(liveLng)}:null;const updated=e.ownerLiveLocationUpdatedAt||e.liveLocationUpdatedAt||e.locationUpdatedAt;const updatedMs=updated?.toMillis?updated.toMillis():updated?.toDate?updated.toDate().getTime():typeof updated==='number'?updated:new Date(updated||0).getTime();const isLive=!!(e.ownerTrackingActive||e.liveLocationActive||e.locationSharingActive)&&!!live&&Number.isFinite(updatedMs)&&now-updatedMs<=120000;const coords=isLive?live:fixed;return{...e,_coords:coords,_distance:coords?distanceKm(customerLatLng,coords):Number.POSITIVE_INFINITY,_live:isLive,_fallbackCoords:fixed};}).filter(e=>!!e._coords).sort((a,b)=>a._distance-b._distance);
     customerEquipmentCarouselRows=rows;customerEquipmentCarouselIndex=0;box.innerHTML='';
     // Initialize the map even when no owner is currently sharing a live location.
     // The customer map must remain visible; an empty live-results list must not erase it.
@@ -14706,7 +14712,7 @@ window.calculateMa3daUsageAmount = calculateMa3daUsageAmount;
     // Load operator profile data before presenting carousel; equipment rows use live location when fresh, otherwise the saved approved equipment location.
     await Promise.all(rows.map(async e=>{const ownerId=e.ownerId||e.operatorId||e.userId;if(ownerId&&!e.ownerName&&!e.operatorName){try{const os=await window.ma3daGetDoc(window.ma3daDoc(window.ma3daDB,'operators',ownerId));if(os.exists()){const o=os.data()||{};e._ownerName=o.name||o.fullName||'';e._ownerRating=o.averageRating??o.rating;e._ownerRatingCount=o.ratingsCount??o.reviewCount??o.ratingCount;}}catch(err){console.warn('تعذر تحميل بيانات صاحب المعدة:',err);}}}));
     renderCustomerEquipmentCarousel();
-    try{const L=await loadLeaflet();await initResultsMap();if(!requestMap)return;const bounds=[];if(customerLatLng)bounds.push(L.latLng(customerLatLng.lat,customerLatLng.lng));for(const e of rows){const c=e._coords;const marker=L.marker([c.lat,c.lng],{title:e.ownerName||e._ownerName||'صاحب المعدة'}).addTo(requestMap);marker.bindPopup('<div dir="rtl"><strong>'+esc(e.ownerName||e._ownerName||'صاحب المعدة')+'</strong><div>'+esc(e.type||e.equipmentType||'معدة')+'</div><div>المسافة: '+e._distance.toFixed(2)+' كم</div><div>السعر: '+money(Number(e.hourlyPrice||e.pricePerHour||e.price||0))+' ريال/ساعة</div></div>');marker.on('click',()=>{customerEquipmentCarouselIndex=rows.findIndex(x=>x.id===e.id);renderCustomerEquipmentCarousel();selectEquipment(e);});requestMarkers.push(marker);bounds.push(L.latLng(c.lat,c.lng));}if(bounds.length>1)requestMap.fitBounds(L.latLngBounds(bounds).pad(.15),{maxZoom:14});else requestMap.setView(bounds[0],14);setTimeout(()=>requestMap.invalidateSize(),150);}catch(mapError){console.warn('تعذر تحميل خريطة النتائج:',mapError);const mapEl=$('atharCustomerResultsMap');if(mapEl)mapEl.innerHTML='<div class="card">تعذر تحميل الخريطة مؤقتًا، بطاقة المعدة متاحة للاختيار.</div>';}
+    try{const L=await loadLeaflet();await initResultsMap();if(!requestMap)return;const bounds=[];if(customerLatLng)bounds.push(L.latLng(customerLatLng.lat,customerLatLng.lng));for(const e of rows){const c=e._coords;const marker=L.marker([c.lat,c.lng],{title:e.ownerName||e._ownerName||'صاحب المعدة'}).addTo(requestMap);marker.bindPopup('<div dir="rtl"><strong>'+esc(e.ownerName||e._ownerName||'صاحب المعدة')+'</strong><div>'+esc(window.atharEquipmentTypeOf(e)||'معدة')+'</div><div>المسافة: '+e._distance.toFixed(2)+' كم</div><div>السعر: '+money(Number(e.hourlyPrice||e.pricePerHour||e.price||0))+' ريال/ساعة</div></div>');marker.on('click',()=>{customerEquipmentCarouselIndex=rows.findIndex(x=>x.id===e.id);renderCustomerEquipmentCarousel();selectEquipment(e);});requestMarkers.push(marker);bounds.push(L.latLng(c.lat,c.lng));}if(bounds.length>1)requestMap.fitBounds(L.latLngBounds(bounds).pad(.15),{maxZoom:14});else requestMap.setView(bounds[0],14);setTimeout(()=>requestMap.invalidateSize(),150);}catch(mapError){console.warn('تعذر تحميل خريطة النتائج:',mapError);const mapEl=$('atharCustomerResultsMap');if(mapEl)mapEl.innerHTML='<div class="card">تعذر تحميل الخريطة مؤقتًا، بطاقة المعدة متاحة للاختيار.</div>';}
   }
   $('atharEquipmentPrevBtn')?.addEventListener('click',()=>{customerEquipmentCarouselIndex=Math.max(0,customerEquipmentCarouselIndex-1);renderCustomerEquipmentCarousel();});
   $('atharEquipmentNextBtn')?.addEventListener('click',()=>{customerEquipmentCarouselIndex=Math.min(customerEquipmentCarouselRows.length-1,customerEquipmentCarouselIndex+1);renderCustomerEquipmentCarousel();});
