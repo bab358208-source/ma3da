@@ -37,6 +37,52 @@ async function ma3daReadUserRows(collectionName, fields, uid){
 ============================================================
 */
 console.log("MA3DA SCRIPT LOADED");
+/* ATHAR equipment catalog and category-specific image fallbacks. */
+window.ATHAR_EQUIPMENT_CATALOG = [
+  {name:'بوكلين',image:'excavator.webp'},
+  {name:'حفار',image:'excavator.webp'},
+  {name:'حفار جنزير',image:'excavator.webp'},
+  {name:'حفار صغير',image:'mini-excavator.webp'},
+  {name:'شيول',image:'loader.webp'},
+  {name:'لودر',image:'loader.webp'},
+  {name:'شيول صغير',image:'skid-steer.webp'},
+  {name:'بلدوزر',image:'bulldozer.webp'},
+  {name:'جريدر',image:'grader.webp'},
+  {name:'مدحلة',image:'road-roller.webp'},
+  {name:'قلاب',image:'dump-truck.webp'},
+  {name:'قلاب مفصلي',image:'dump-truck.webp'},
+  {name:'كرين',image:'crane-truck.webp'},
+  {name:'رافعة متنقلة',image:'crane-truck.webp'},
+  {name:'رافعة شوكية',image:'forklift.webp'},
+  {name:'رافعة تلسكوبية',image:'telehandler.webp'},
+  {name:'رافعة برجية',image:'crane-truck.webp'},
+  {name:'رافعة مجنزرة',image:'crane-truck.webp'},
+  {name:'سطحة',image:'lowbed-trailer.webp'},
+  {name:'ناقلة معدات',image:'lowbed-trailer.webp'},
+  {name:'تريلا',image:'lowbed-trailer.webp'},
+  {name:'وايت ماء',image:'water-tanker.webp'},
+  {name:'مضخة خرسانة',image:'concrete-pump.webp'},
+  {name:'خلاطة خرسانة',image:'concrete-pump.webp'},
+  {name:'ماكينة فرش أسفلت',image:'asphalt-paver.webp'},
+  {name:'فرادة أسفلت',image:'asphalt-paver.webp'},
+  {name:'لودر انزلاقي',image:'skid-steer.webp'},
+  {name:'مان لفت',image:'telehandler.webp'},
+  {name:'سلة هيدروليك',image:'telehandler.webp'},
+  {name:'دكاك',image:'road-roller.webp'},
+  {name:'مولد كهرباء',image:'road-roller.webp'},
+  {name:'كمبروسر',image:'road-roller.webp'},
+  {name:'حفار خنادق',image:'mini-excavator.webp'},
+  {name:'باكهو',image:'backhoe-loader.webp'},
+  {name:'أخرى',image:'loader.webp'}
+];
+window.atharEquipmentImageForType = function(type){
+  const raw=String(type||'').trim();
+  const exact=window.ATHAR_EQUIPMENT_CATALOG.find(x=>x.name===raw);
+  const normalized=raw.replace(/[\s_-]+/g,'').toLowerCase();
+  const match=exact||window.ATHAR_EQUIPMENT_CATALOG.find(x=>x.name.replace(/[\s_-]+/g,'').toLowerCase()===normalized);
+  return 'equipment-images/'+(match?match.image:'loader.webp');
+};
+
 
 /* ATHAR — المظهر الفاتح ثابت، ولا يوجد تبديل داكن/فاتح. */
 (function initAtharFixedLightAppearance(){
@@ -1530,14 +1576,8 @@ async function displayMyEquipment(){
           "block";
  
       }else{
- 
-        image.removeAttribute(
-          "src"
-        );
- 
-        image.style.display =
-          "none";
- 
+        image.src = window.atharEquipmentImageForType(equipment.type || equipment.equipmentType);
+        image.style.display = "block";
       }
  
     }
@@ -3375,14 +3415,8 @@ async function loadOperatorDashboard(){
         "block";
  
     }else{
- 
-      image.removeAttribute(
-        "src"
-      );
- 
-      image.style.display =
-        "none";
- 
+      image.src = window.atharEquipmentImageForType(equipment.type || equipment.equipmentType);
+      image.style.display = "block";
     }
  
   }
@@ -4420,14 +4454,8 @@ async function loadOperatorEquipmentEditor(){
         "block";
  
     }else{
- 
-      image.removeAttribute(
-        "src"
-      );
- 
-      image.style.display =
-        "none";
- 
+      image.src = window.atharEquipmentImageForType(equipment.type || equipment.equipmentType);
+      image.style.display = "block";
     }
  
   }
@@ -8362,7 +8390,7 @@ async function openContractorHome() {
       const distance=item._distanceKm==null?(item._sameCity?'في مدينة المشروع — الإحداثيات غير متاحة':'المسافة غير متاحة'): `${item._distanceKm.toFixed(1)} كم من المشروع`;
       const title=[item.type||item.equipmentType||item.name||'معدة',item.model].filter(Boolean).join(' — ');
       const price=Number(item.hourlyPrice||item.price||0);
-      const image=item.image||item.imageUrl||item.photo||'';
+      const image=item.image||item.imageUrl||item.photo||window.atharEquipmentImageForType(item.type||item.equipmentType||item.name);
       const location=item.city||item.location||'المدينة غير محددة';
       return `<div class="contractor-equipment-card">${image?`<img src="${escapeContractorHtml(image)}" alt="صورة المعدة">`:''}<h3>🚜 ${escapeContractorHtml(title)}</h3><p>📍 ${escapeContractorHtml(location)}</p><p class="contractor-distance">${escapeContractorHtml(distance)}</p><p>💰 ${price?`${price} ريال / ساعة`:'السعر غير محدد'}</p><p>⭐ ${escapeContractorHtml(item.rating??item.averageRating??'غير متوفر')}</p><button type="button" class="back-btn" data-contractor-choose-equipment="${escapeContractorHtml(item.id)}">اختيار هذه المعدة</button></div>`;
     }).join('');
@@ -14582,7 +14610,7 @@ window.calculateMa3daUsageAmount = calculateMa3daUsageAmount;
     });
   })();
   const reqScreen=addScreen('atharCustomerRequestScreen','إنشاء طلب معدة',`<div class="card"><h3>بيانات طلبك</h3><p class="athar-cycle-note">اختر نوع المعدة والمدة وحدد موقع تنفيذ العمل. ستظهر المعدات المتاحة في الخطوة التالية.</p><label for="atharCustomerEquipmentType">نوع المعدة</label><select id="atharCustomerEquipmentType"><option value="">جارٍ تحميل أنواع المعدات…</option></select><label for="atharCustomerDuration">مدة العمل</label><select id="atharCustomerDuration"><option value="1">ساعة واحدة</option><option value="2">ساعتان</option><option value="4">4 ساعات</option><option value="8" selected>8 ساعات</option><option value="12">12 ساعة</option><option value="24">يوم كامل (24 ساعة)</option><option value="48">يومان (48 ساعة)</option><option value="72">3 أيام (72 ساعة)</option><option value="168">أسبوع (168 ساعة)</option></select><label>موقع تنفيذ العمل</label><button class="back-btn" id="atharCustomerLocateBtn" type="button">📍 تحديد موقعي تلقائيًا</button><div class="athar-cycle-row"><span>حالة الموقع</span><strong id="atharCustomerCoordsLabel">لم يتم تحديد الموقع</strong></div><label for="atharCustomerRequestNotes">ملاحظات (اختياري)</label><textarea id="atharCustomerRequestNotes" rows="3" maxlength="500" placeholder="اكتب تفاصيل إضافية عن العمل"></textarea><button class="main-btn" id="atharCustomerContinueToMapBtn" type="button">عرض المعدات المتاحة ←</button></div>`);
-  const resultsScreen=addScreen('atharCustomerEquipmentResultsScreen','المعدات المتاحة بالقرب منك',`<div class="card"><div class="athar-cycle-row"><span>نوع المعدة المطلوب</span><strong id="atharResultsEquipmentType">—</strong></div><div class="athar-cycle-row"><span>مدة العمل</span><strong id="atharResultsDuration">—</strong></div><p class="athar-cycle-note">المعدات مرتبة من الأقرب إلى الأبعد. اسحب بطاقة صاحب المعدة لليسار أو استخدم الأسهم.</p><div id="atharEquipmentChoices">جارٍ البحث عن المعدات المتاحة…</div><div class="athar-carousel-controls"><button type="button" id="atharEquipmentPrevBtn">السابق ←</button><span id="atharEquipmentCarouselPosition">—</span><button type="button" id="atharEquipmentNextBtn">→ التالي</button></div><p class="athar-live-location-note">تُعرض فقط المعدات التي صاحبها يشارك موقعه المباشر ويكون التحديث حديثًا.</p><div id="atharCustomerResultsMap"></div><div class="athar-cycle-row"><span>المعدة المختارة</span><strong id="atharSelectedEquipmentLabel">لم يتم الاختيار</strong></div><p id="atharCustomerPricePreview">السعر التقديري: —</p><button class="main-btn" id="atharSendCustomerRequestBtn" type="button" disabled>تأكيد اختيار المعدة وإرسال الطلب</button></div>`);
+  const resultsScreen=addScreen('atharCustomerEquipmentResultsScreen','المعدات المتاحة بالقرب منك',`<div class="card"><div class="athar-cycle-row"><span>نوع المعدة المطلوب</span><strong id="atharResultsEquipmentType">—</strong></div><div class="athar-cycle-row"><span>مدة العمل</span><strong id="atharResultsDuration">—</strong></div><p class="athar-cycle-note">المعدات مرتبة من الأقرب إلى الأبعد. اسحب بطاقة صاحب المعدة لليسار أو استخدم الأسهم.</p><div id="atharEquipmentChoices">جارٍ البحث عن المعدات المتاحة…</div><div class="athar-carousel-controls"><button type="button" id="atharEquipmentPrevBtn">السابق ←</button><span id="atharEquipmentCarouselPosition">—</span><button type="button" id="atharEquipmentNextBtn">→ التالي</button></div><p class="athar-live-location-note">يظهر موقع المعدة المحفوظ، ويُستخدم الموقع المباشر عند تفعيله من صاحب المعدة.</p><div id="atharCustomerResultsMap"></div><div class="athar-cycle-row"><span>المعدة المختارة</span><strong id="atharSelectedEquipmentLabel">لم يتم الاختيار</strong></div><p id="atharCustomerPricePreview">السعر التقديري: —</p><button class="main-btn" id="atharSendCustomerRequestBtn" type="button" disabled>تأكيد اختيار المعدة وإرسال الطلب</button></div>`);
   // معالجة موحدة لزر الانتقال إلى المعدات؛ capture يمنع معالج النقر العام من تشغيله مرة ثانية.
   const continueToMapButton=$('atharCustomerContinueToMapBtn');
   if(continueToMapButton&&!continueToMapButton.dataset.atharReliableClick){
@@ -14645,16 +14673,16 @@ window.calculateMa3daUsageAmount = calculateMa3daUsageAmount;
   let availableEquipmentRows=[];
   async function initResultsMap(){const L=await loadLeaflet();const el=$('atharCustomerResultsMap');if(!el)return;if(!requestMap){requestMap=L.map(el).setView(customerLatLng?[customerLatLng.lat,customerLatLng.lng]:[24.7136,46.6753],customerLatLng?11:5);L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'}).addTo(requestMap);}if(customerLatLng){requestMap.setView([customerLatLng.lat,customerLatLng.lng],12);if(customerPin)customerPin.setLatLng([customerLatLng.lat,customerLatLng.lng]);else customerPin=L.marker([customerLatLng.lat,customerLatLng.lng]).addTo(requestMap);}setTimeout(()=>requestMap.invalidateSize(),180);}
   function selectEquipment(e){selectedEquipment=e;const label=$('atharSelectedEquipmentLabel');if(label)label.textContent=(e.type||e.equipmentType||e.name||'معدة')+' — '+(e.city||'');document.querySelectorAll('.athar-result-choice').forEach(x=>x.classList.toggle('selected',x.dataset.equipmentId===e.id));const h=Number($('atharCustomerDuration')?.value||8),hourly=Number(e.hourlyPrice||e.pricePerHour||e.price||0),price=hourly*h;const preview=$('atharCustomerPricePreview');if(preview)preview.textContent='السعر التقديري: '+money(price)+' ريال ('+money(hourly)+' ريال/ساعة)';const send=$('atharSendCustomerRequestBtn');if(send)send.disabled=false;}
-  async function loadEquipmentForMap(){const select=$('atharCustomerEquipmentType');if(!select)return;try{await dbReady();const snap=await window.ma3daGetDocs(window.ma3daCollection(window.ma3daDB,'equipment'));const rows=[];snap.forEach(d=>{const e={id:d.id,...(d.data()||{})};const status=String(e.equipmentStatus||e.status||'active').toLowerCase();const verification=String(e.verificationStatus||'approved').toLowerCase();if(['inactive','unavailable','busy','rented'].includes(status)||['rejected','pending','pending_verification','pending_approval'].includes(verification))return;if(!(e.ownerId||e.operatorId||e.userId))return;rows.push(e);});availableEquipmentRows=rows;const types=[...new Set(rows.map(e=>String(e.type||e.equipmentType||e.name||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'ar'));select.innerHTML='<option value="">اختر نوع المعدة</option>'+types.map(t=>'<option value="'+esc(t)+'">'+esc(t)+'</option>').join('');if(!types.length)select.innerHTML='<option value="">لا توجد أنواع معدات متاحة حاليًا</option>';}catch(e){console.error('تحميل أنواع المعدات:',e);select.innerHTML='<option value="">تعذر تحميل أنواع المعدات</option>';throw e;}}
+  async function loadEquipmentForMap(){const select=$('atharCustomerEquipmentType');if(!select)return;try{await dbReady();const snap=await window.ma3daGetDocs(window.ma3daCollection(window.ma3daDB,'equipment'));const rows=[];snap.forEach(d=>{const e={id:d.id,...(d.data()||{})};const status=String(e.equipmentStatus||e.status||'active').toLowerCase();const verification=String(e.verificationStatus||'approved').toLowerCase();if(['inactive','unavailable','busy','rented'].includes(status)||['rejected','pending','pending_verification','pending_approval'].includes(verification))return;if(!(e.ownerId||e.operatorId||e.userId))return;rows.push(e);});availableEquipmentRows=rows;const types=window.ATHAR_EQUIPMENT_CATALOG.map(x=>x.name).filter(x=>x!=='أخرى');select.innerHTML='<option value="">اختر نوع المعدة</option>'+types.map(t=>'<option value="'+esc(t)+'">'+esc(t)+'</option>').join('');}catch(e){console.error('تحميل أنواع المعدات:',e);select.innerHTML='<option value="">تعذر تحميل أنواع المعدات</option>';throw e;}}
   let customerEquipmentCarouselRows=[],customerEquipmentCarouselIndex=0;
   function renderCustomerEquipmentCarousel(){
     const box=$('atharEquipmentChoices');if(!box)return;
     const rows=customerEquipmentCarouselRows;
-    if(!rows.length){box.innerHTML='<div class="card">لا توجد معدات من هذا النوع تشارك موقعها المباشر حاليًا.</div>';const pos=$('atharEquipmentCarouselPosition');if(pos)pos.textContent='0 / 0';return;}
+    if(!rows.length){box.innerHTML='<div class="card">لا توجد معدات معتمدة من هذا النوع متاحة بالقرب من موقعك حاليًا.</div>';const pos=$('atharEquipmentCarouselPosition');if(pos)pos.textContent='0 / 0';return;}
     const i=Math.max(0,Math.min(customerEquipmentCarouselIndex,rows.length-1));customerEquipmentCarouselIndex=i;const e=rows[i];
     const ownerName=e.ownerName||e.operatorName||e._ownerName||'صاحب المعدة';
     const rating=e.averageRating??e.rating??e._ownerRating;const count=e.ratingsCount??e.reviewCount??e.ratingCount??e._ownerRatingCount;
-    const image=e.image||e.imageUrl||e.photoURL||e.photoUrl;const hourly=Number(e.hourlyPrice||e.pricePerHour||e.price||0);
+    const image=e.image||e.imageUrl||e.photoURL||e.photoUrl||window.atharEquipmentImageForType(e.type||e.equipmentType||e.name);const hourly=Number(e.hourlyPrice||e.pricePerHour||e.price||0);
     const card=document.createElement('article');card.className='athar-result-card athar-result-choice'+(selectedEquipment?.id===e.id?' selected':'');card.dataset.equipmentId=e.id;
     card.innerHTML=(image?'<img src="'+esc(image)+'" alt="صورة المعدة">':'<div style="display:grid;place-items:center;background:#f4eddf;border-radius:11px;font-size:34px;min-height:100px">🚜</div>')+
       '<div><strong>'+esc(ownerName)+'</strong><div>'+esc(e.type||e.equipmentType||'معدة')+'</div><div class="athar-result-meta"><span>📍 '+esc(e.city||e.address||'')+'</span><span>↔ '+e._distance.toFixed(2)+' كم</span><span>💰 '+money(hourly)+' ريال/ساعة</span><span>⭐ '+(rating==null?'غير متوفر':esc(String(rating)))+(count==null?'':' ('+esc(String(count))+' تقييم)')+'</span></div></div><button type="button" class="main-btn">اختيار هذه المعدة</button>';
