@@ -14856,11 +14856,6 @@ window.calculateMa3daUsageAmount = calculateMa3daUsageAmount;
   }
   const ownerTrackingStages=['booking_confirmed','arrived','otp_verified','working','extension_pending','disputed'];
   function clearOwnerOrderWatch(){if(ownerWatchId!==null&&navigator.geolocation){try{navigator.geolocation.clearWatch(ownerWatchId);}catch(_){}}ownerWatchId=null;ownerWatchRequestId=null;lastOwnerLocation=null;lastOwnerLocationAt=0;lastOwnerFixAt=0;}
-  function ownerTrackingGateHtml(r){
-    const state=ownerTrackingStatus.requestId===r.id?ownerTrackingStatus:{status:'requesting',error:''};
-    const message=state.status==='requesting'?'جارٍ طلب صلاحية الموقع وبدء التتبع التلقائي…':(state.error||'يجب السماح للموقع حتى يظهر تحرك المعدة للعميل.');
-    return `<section class="athar-owner-tracking-gate" dir="rtl"><div class="athar-owner-tracking-mark">📍</div><h3>يجب تفعيل الموقع والتتبع</h3><p>مشاركة موقعك مطلوبة أثناء الطلب النشط ليتمكن العميل من متابعة وصول المعدة وموقعها.</p><strong>${esc(message)}</strong><button type="button" class="primary" data-athar-owner-tracking-retry>السماح بالموقع والمحاولة مجددًا</button><small>إذا سبق أن رفضت الإذن، افتح إعدادات الموقع في جهازك واسمح للمتصفح بالوصول إلى الموقع، ثم اضغط إعادة المحاولة.</small></section>`;
-  }
   function startOwnerOrderTracking(r,force=false){
     if(!ownerTrackingStages.includes(String(r.stage||'')))return;
     if(!navigator.geolocation){ownerTrackingStatus={requestId:r.id,status:'blocked',error:'المتصفح لا يدعم تحديد الموقع.'};return;}
@@ -14917,7 +14912,7 @@ window.calculateMa3daUsageAmount = calculateMa3daUsageAmount;
       if(stage==='extension_pending')buttons='<button class="primary" data-athar-owner-extension-approve>الموافقة على التمديد</button><button data-athar-owner-extension-reject>رفض التمديد</button>';
       if(stage==='disputed')buttons='<p>يوجد اعتراض؛ بانتظار مراجعة الدعم الفني.</p>';
       if(['otp_verified','working','extension_pending','work_finished','amount_review','disputed'].includes(stage))buttons+='<div class="athar-owner-contact-row"><button data-athar-owner-chat>المحادثة</button><button data-athar-owner-call>الاتصال بالعميل</button></div><div class="athar-owner-phone-reveal" data-athar-owner-phone-reveal hidden></div><button data-athar-owner-map>فتح موقع العميل</button>';
-      if(ownerTrackingStages.includes(stage)){const stale=ownerTrackingStatus.requestId===r.id&&ownerTrackingStatus.status==='active'&&lastOwnerFixAt&&Date.now()-lastOwnerFixAt>90000;if(stale)startOwnerOrderTracking(r,true);else if(ownerTrackingStatus.requestId!==r.id||ownerTrackingStatus.status==='idle')startOwnerOrderTracking(r);if(ownerTrackingStatus.requestId!==r.id||ownerTrackingStatus.status!=='active')buttons=ownerTrackingGateHtml(r); }else if(ownerWatchRequestId===r.id){clearOwnerOrderWatch();ownerTrackingStatus={requestId:r.id,status:'idle',error:''};setRequest(r.id,{ownerTrackingActive:false,ownerTrackingStoppedAt:new Date()}).catch(e=>console.warn('تعذر تسجيل انتهاء التتبع:',e));const endedEquipmentId=r.equipmentId||r.equipmentDocId;if(endedEquipmentId){try{window.ma3daUpdateDoc(window.ma3daDoc(window.ma3daDB,'equipment',endedEquipmentId),{ownerTrackingActive:false,liveLocationActive:false,ownerLiveLocationUpdatedAt:new Date()}).catch(e=>console.warn('تعذر إيقاف حالة موقع المعدة:',e));}catch(_){}}}
+      if(ownerTrackingStages.includes(stage)){const stale=ownerTrackingStatus.requestId===r.id&&ownerTrackingStatus.status==='active'&&lastOwnerFixAt&&Date.now()-lastOwnerFixAt>90000;if(stale)startOwnerOrderTracking(r,true);else if(ownerTrackingStatus.requestId!==r.id||ownerTrackingStatus.status==='idle'||ownerTrackingStatus.status==='blocked')startOwnerOrderTracking(r); }else if(ownerWatchRequestId===r.id){clearOwnerOrderWatch();ownerTrackingStatus={requestId:r.id,status:'idle',error:''};setRequest(r.id,{ownerTrackingActive:false,ownerTrackingStoppedAt:new Date()}).catch(e=>console.warn('تعذر تسجيل انتهاء التتبع:',e));const endedEquipmentId=r.equipmentId||r.equipmentDocId;if(endedEquipmentId){try{window.ma3daUpdateDoc(window.ma3daDoc(window.ma3daDB,'equipment',endedEquipmentId),{ownerTrackingActive:false,liveLocationActive:false,ownerLiveLocationUpdatedAt:new Date()}).catch(e=>console.warn('تعذر إيقاف حالة موقع المعدة:',e));}catch(_){}}}
       card.innerHTML=`<h3>${esc(r.equipment||'معدة')} — ${esc(r.customerName||'العميل')}</h3><div class="athar-cycle-row"><span>رقم الطلب</span><strong>ATH-${esc(r.id.slice(-8).toUpperCase())}</strong></div><div class="athar-cycle-row"><span>الحالة</span><strong>${esc(stageNames[stage]||stage)}</strong></div><div class="athar-cycle-row"><span>المدة / السعر</span><strong>${money(r.duration)} ساعة · ${money(r.price)} ريال</strong></div><div class="athar-cycle-row"><span>موقع العميل</span><strong>${esc(r.location||'')}</strong></div>${stage==='booking_confirmed'?'<p class="athar-cycle-note">افتح موقع العميل واتبع المسار إليه، ثم اضغط «وصلت الموقع» عند الوصول الفعلي.</p>':''}<div class="athar-owner-stage-actions">${buttons}</div>`;card.dataset.requestId=r.id;fragment.appendChild(card);});
       box.replaceChildren(fragment);
     }catch(e){console.error('طلبات العملاء للمالك:',e);box.innerHTML='<div class="card">تعذر تحميل طلبات العملاء. تحقق من صلاحيات قراءة الطلبات في Firebase.</div>';}})();
@@ -14964,7 +14959,6 @@ window.calculateMa3daUsageAmount = calculateMa3daUsageAmount;
       if(b.hasAttribute('data-athar-owner-chat')){await openChat(r);return;}
       if(b.hasAttribute('data-athar-owner-call')){const phone=String(r.customerPhone||'').trim();if(!phone)throw new Error('رقم العميل غير متوفر في بيانات الطلب.');const reveal=card.querySelector('[data-athar-owner-phone-reveal]');if(reveal){reveal.hidden=false;reveal.innerHTML='<strong>رقم العميل:</strong> <a dir="ltr" href="tel:'+esc(phone)+'">'+esc(phone)+'</a>';}return;}
       if(b.hasAttribute('data-athar-owner-map')){const c=Number.isFinite(Number(r.customerLiveLatitude))?{lat:Number(r.customerLiveLatitude),lng:Number(r.customerLiveLongitude)}:coords(r,'customerLocation');if(!c)throw new Error('موقع العميل غير مسجل.');window.open(mapLink(c.lat,c.lng),'_blank','noopener');return;}
-      if(b.hasAttribute('data-athar-owner-tracking-retry')){startOwnerOrderTracking(r,true);await renderOwnerCustomerOrders();return;}
       if(b.hasAttribute('data-athar-owner-share-location')){if(!navigator.geolocation)throw new Error('تحديد الموقع غير مدعوم.');navigator.geolocation.getCurrentPosition(async p=>{try{await ownerUpdate(r,{ownerLiveLatitude:p.coords.latitude,ownerLiveLongitude:p.coords.longitude,ownerLiveLocationUpdatedAt:new Date()});alert('تم تحديث موقع المعدة للطرف الآخر.');}catch(e){alert(e.message||'تعذر تحديث الموقع.');}},()=>alert('تعذر تحديد موقع المعدة.'),{enableHighAccuracy:true,timeout:10000});return;}
       if(b.hasAttribute('data-athar-owner-extension-approve')){const ext=r.extensionRequest||{};const amount=Number(ext.proposedAmount||0);await ownerUpdate(r,{stage:'working',stageLabel:stageNames.working,status:'working',extensionStatus:'approved',duration:Number(r.duration||0)+Number(ext.extraHours||0),price:Math.round((Number(r.price||0)+amount)*100)/100,agreedPrice:Math.round((Number(r.agreedPrice||r.price||0)+amount)*100)/100,extensionHistory:[...(r.extensionHistory||[]),{...ext,approvedAt:new Date(),approvedBy:(await dbReady()).uid,approvedAmount:amount}],extensionRequest:null});alert('تمت الموافقة على التمديد وتحديث المدة والمبلغ.');return;}
       if(b.hasAttribute('data-athar-owner-extension-reject')){await ownerUpdate(r,{stage:'working',stageLabel:stageNames.working,status:'working',extensionStatus:'rejected',extensionDecisionAt:new Date(),extensionRequest:null});return;}
@@ -15104,3 +15098,76 @@ window.atharLoadOwnerCustomerOrders=renderOwnerCustomerOrders;
   if(dashboard?.classList.contains('active'))refreshCounters();
   window.atharRefreshSupportDashboardCounters=refreshCounters;
   })();
+
+/* ATHAR — بوابة إلزامية لموقع صاحب المعدة فقط، على مستوى التطبيق بالكامل. */
+(function initAtharOwnerAppLocationGate(){
+  if(window.__atharOwnerAppLocationGateBound)return;
+  window.__atharOwnerAppLocationGateBound=true;
+  let ownerMode=false,gateWatchId=null,gateReady=false,gateOverlay=null,gateMessage=null,gateRetry=null;
+  const ownerScreenIds=new Set(['operatorHomeScreen','operatorDataScreen','operatorEquipmentScreen','operatorNewRequestsScreen','operatorProjectOrdersScreen','operatorIncomeScreen','operatorRatingsScreen','operatorSettingsScreen','operatorSupportScreen','operatorScreen']);
+  const isOwnerScreenActive=()=>{const active=document.querySelector('.screen.active');return !!active&&ownerScreenIds.has(active.id);};
+  function ensureOverlay(){
+    if(gateOverlay)return gateOverlay;
+    const style=document.createElement('style');
+    style.textContent='#atharOwnerAppLocationGate{position:fixed;inset:0;z-index:2147483646;display:none;align-items:center;justify-content:center;padding:22px;background:rgba(12,15,18,.94);direction:rtl;box-sizing:border-box}#atharOwnerAppLocationGate.is-visible{display:flex}#atharOwnerAppLocationGate .athar-owner-gate-card{width:min(100%,460px);box-sizing:border-box;padding:28px 22px;border:2px solid #b58a35;border-radius:22px;background:#fff;color:#171717;text-align:center;box-shadow:0 20px 70px #0008}#atharOwnerAppLocationGate .athar-owner-gate-icon{font-size:48px;margin-bottom:8px}#atharOwnerAppLocationGate h2{font-size:22px;margin:8px 0 12px}#atharOwnerAppLocationGate p{font-size:16px;line-height:1.9;margin:8px 0 16px}#atharOwnerAppLocationGate strong{display:block;color:#8a641d;font-size:14px;line-height:1.8;margin:12px 0}#atharOwnerAppLocationGate button{width:100%;min-height:50px;border:1px solid #a77b25;border-radius:12px;background:#b58a35;color:#171717;font:inherit;font-weight:800;padding:10px 14px}#atharOwnerAppLocationGate small{display:block;margin-top:13px;color:#665d4c;line-height:1.8}';
+    document.head.appendChild(style);
+    gateOverlay=document.createElement('div');gateOverlay.id='atharOwnerAppLocationGate';gateOverlay.setAttribute('role','dialog');gateOverlay.setAttribute('aria-modal','true');
+    gateOverlay.innerHTML='<section class="athar-owner-gate-card"><div class="athar-owner-gate-icon">📍</div><h2>فعّل موقعك لاستخدام تطبيق آثار</h2><p>استخدام الموقع شرط أساسي لحساب صاحب المعدة. فعّل خدمات الموقع واسمح للمتصفح بالوصول إلى موقعك، وسيُفتح التطبيق تلقائيًا بعد التحقق.</p><strong id="atharOwnerAppLocationMessage">جارٍ التحقق من تفعيل الموقع…</strong><button type="button" id="atharOwnerAppLocationRetry">تفعيل الموقع وإعادة المحاولة</button><small>إذا سبق أن رفضت الإذن، افتح إعدادات iPhone ثم الخصوصية والأمان ← خدمات الموقع، واسمح لـ Safari أو المتصفح المستخدم بالوصول إلى الموقع.</small></section>';
+    (document.body||document.documentElement).appendChild(gateOverlay);
+    gateMessage=gateOverlay.querySelector('#atharOwnerAppLocationMessage');gateRetry=gateOverlay.querySelector('#atharOwnerAppLocationRetry');
+    gateRetry.addEventListener('click',()=>startGateWatch(true));
+    return gateOverlay;
+  }
+  function showGate(message){
+    if(!ownerMode)return;
+    ensureOverlay();gateReady=false;
+    if(gateMessage)gateMessage.textContent=message||'يجب تشغيل خدمات الموقع والسماح بالوصول إلى موقعك.';
+    gateOverlay.classList.add('is-visible');
+  }
+  function hideGate(){
+    gateReady=true;
+    if(gateOverlay)gateOverlay.classList.remove('is-visible');
+  }
+  function startGateWatch(retry=false){
+    if(!ownerMode)return;
+    ensureOverlay();
+    if(!navigator.geolocation){showGate('هذا المتصفح لا يدعم تحديد الموقع. افتح آثار من متصفح يدعم خدمات الموقع.');return;}
+    if(retry&&gateWatchId!==null){try{navigator.geolocation.clearWatch(gateWatchId);}catch(_){}gateWatchId=null;}
+    if(gateWatchId!==null&&!retry)return;
+    showGate('جارٍ التحقق من تشغيل GPS والسماح بالوصول إلى الموقع…');
+    try{
+      gateWatchId=navigator.geolocation.watchPosition(()=>{
+        const first=!gateReady;hideGate();
+        if(first&&document.getElementById('operatorNewRequestsScreen')?.classList.contains('active')){
+          if(typeof window.atharLoadOwnerCustomerOrders==='function')window.atharLoadOwnerCustomerOrders().catch(e=>console.warn('استئناف تتبع طلب صاحب المعدة:',e));
+        }
+      },err=>{
+        const message=err?.code===1?'صلاحية الموقع مرفوضة. اسمح للمتصفح باستخدام موقعك من إعدادات iPhone.':err?.code===2?'تعذر تحديد موقعك. تأكد من تشغيل خدمات الموقع وGPS.':'انتهت مهلة تحديد الموقع. شغّل GPS ثم أعد المحاولة.';
+        showGate(message);
+      },{enableHighAccuracy:true,maximumAge:0,timeout:20000});
+    }catch(e){gateWatchId=null;showGate('تعذر بدء تحديد الموقع. تحقق من إعدادات الموقع ثم أعد المحاولة.');}
+  }
+  function activateOwnerMode(){
+    if(ownerMode)return;
+    ownerMode=true;gateReady=false;startGateWatch(false);
+  }
+  function resetOwnerMode(){
+    ownerMode=false;gateReady=false;
+    if(gateWatchId!==null&&navigator.geolocation){try{navigator.geolocation.clearWatch(gateWatchId);}catch(_){}gateWatchId=null;}
+    if(gateOverlay)gateOverlay.classList.remove('is-visible');
+  }
+  // أول دخول لأي صفحة من صفحات صاحب المعدة يفعّل القفل على مستوى التطبيق كله.
+  const observer=new MutationObserver(()=>{if(isOwnerScreenActive())activateOwnerMode();});
+  observer.observe(document.body,{subtree:true,attributes:true,attributeFilter:['class']});
+  if(isOwnerScreenActive())activateOwnerMode();
+  // تسجيل الخروج ينهي وضع صاحب المعدة حتى لا يبقى القفل على شاشة الدخول.
+  document.getElementById('operatorHomeLogoutBtn')?.addEventListener('click',resetOwnerMode,true);
+  document.addEventListener('visibilitychange',()=>{
+    if(ownerMode&&document.visibilityState==='visible')startGateWatch(true);
+  });
+  // إذا انتهت جلسة Firebase، أزل القفل.
+  Promise.resolve(window.ma3daFirebaseReady).then(()=>{
+    const auth=window.ma3daAuth;
+    if(auth&&typeof auth.onAuthStateChanged==='function')auth.onAuthStateChanged(user=>{if(!user)resetOwnerMode();});
+  }).catch(()=>{});
+})();
