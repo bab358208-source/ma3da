@@ -428,6 +428,14 @@
       🏗️ بوابة أصحاب ومسؤولي المشاريع
     </button>
 
+    <button
+      id="atharDriverPublicLoginBtn"
+      class="main-btn"
+      type="button"
+    >
+      👷 دخول السائقين
+    </button>
+
     <div
       id="supportStaffBtn"
       class="athar-support-portal-label"
@@ -438,14 +446,6 @@
       بوابة موظفي الدعم
       <span class="athar-support-portal-rule" aria-hidden="true"></span>
     </div>
-
-    <button
-      id="atharDriverPublicLoginBtn"
-      class="main-btn"
-      type="button"
-    >
-      👷 بوابة المشغلين
-    </button>
 
   </div>
 
@@ -4305,7 +4305,8 @@
     sendPasswordResetEmail,
     updateProfile,
     deleteUser,
-    signOut
+    signOut,
+    signInWithCustomToken
   }
   from
   "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
@@ -4358,7 +4359,12 @@
     const result = await callable(data);
     return result.data;
   };
-  // بوابة المشغلين: تحقق جوال حقيقي عبر Firebase Phone Authentication.
+  // وضع اختبار مؤقت للسائقين: تسجيل الدخول عبر رمز مخصص صادر من الخادم.
+  window.ma3daDriverTestSignIn = async (customToken) => {
+    if (window.ma3daFirebaseReady) await window.ma3daFirebaseReady;
+    return (await signInWithCustomToken(auth, customToken)).user;
+  };
+  // مسار SMS الحقيقي محفوظ للتفعيل قبل الإطلاق.
   let atharDriverConfirmation = null;
   let atharDriverRecaptcha = null;
   window.ma3daDriverSendOtp = async (phone, containerId) => {
@@ -5395,4 +5401,4 @@ html[dir="ltr"][lang="en"] .athar-footer-link{direction:ltr}
 html[dir="ltr"][lang="en"] .athar-footer-dialog{text-align:left;direction:ltr}
 </style>
 </body>
-</html
+</html>
