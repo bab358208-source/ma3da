@@ -428,6 +428,14 @@
       🏗️ بوابة أصحاب ومسؤولي المشاريع
     </button>
 
+    <button
+      id="atharDriverPublicLoginBtn"
+      class="main-btn"
+      type="button"
+    >
+      👷 دخول السائقين
+    </button>
+
     <div
       id="supportStaffBtn"
       class="athar-support-portal-label"
@@ -4289,6 +4297,7 @@
     onAuthStateChanged,
     createUserWithEmailAndPassword,
     signInWithEmailAndPassword,
+    signInAnonymously,
     setPersistence,
     browserLocalPersistence,
     sendEmailVerification,
@@ -4299,6 +4308,8 @@
   }
   from
   "https://www.gstatic.com/firebasejs/12.19.0/firebase-auth.js";
+
+  import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/12.19.0/firebase-functions.js";
 
 
 
@@ -4333,6 +4344,10 @@
 
   const db =
     getFirestore(app);
+
+  const driverFunctions = getFunctions(app, "us-central1");
+  window.ma3daDriverCall = (name, data = {}) => httpsCallable(driverFunctions, name)(data).then(result => result.data);
+  window.ma3daDriverSignInAnonymously = () => signInAnonymously(auth);
 
 
 
