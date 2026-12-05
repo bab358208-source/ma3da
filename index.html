@@ -428,14 +428,6 @@
       🏗️ بوابة أصحاب ومسؤولي المشاريع
     </button>
 
-    <button
-      id="atharDriverPublicLoginBtn"
-      class="main-btn"
-      type="button"
-    >
-      👷 دخول السائقين
-    </button>
-
     <div
       id="supportStaffBtn"
       class="athar-support-portal-label"
@@ -446,6 +438,14 @@
       بوابة موظفي الدعم
       <span class="athar-support-portal-rule" aria-hidden="true"></span>
     </div>
+
+    <button
+      id="atharDriverPublicLoginBtn"
+      class="main-btn"
+      type="button"
+    >
+      👷 بوابة المشغلين
+    </button>
 
   </div>
 
@@ -4297,7 +4297,8 @@
     onAuthStateChanged,
     createUserWithEmailAndPassword,
     signInWithEmailAndPassword,
-    signInAnonymously,
+    RecaptchaVerifier,
+    signInWithPhoneNumber,
     setPersistence,
     browserLocalPersistence,
     sendEmailVerification,
@@ -4345,14 +4346,39 @@
   const db =
     getFirestore(app);
 
-  const driverFunctions = getFunctions(app, "us-central1");
-  window.ma3daDriverCall = (name, data = {}) => httpsCallable(driverFunctions, name)(data).then(result => result.data);
-  window.ma3daDriverSignInAnonymously = () => signInAnonymously(auth);
-
-
-
   const auth =
     getAuth(app);
+
+  // خدمات السائقين تُعرّف بعد تهيئة Firebase Auth لضمان توفر الربط العام
+  // قبل تحميل script.js وتشغيل أزرار قبول الطلبات وإسنادها.
+  const driverFunctions = getFunctions(app, "us-central1");
+  window.ma3daDriverCall = async (name, data = {}) => {
+    if (window.ma3daFirebaseReady) await window.ma3daFirebaseReady;
+    const callable = httpsCallable(driverFunctions, name);
+    const result = await callable(data);
+    return result.data;
+  };
+  // بوابة المشغلين: تحقق جوال حقيقي عبر Firebase Phone Authentication.
+  let atharDriverConfirmation = null;
+  let atharDriverRecaptcha = null;
+  window.ma3daDriverSendOtp = async (phone, containerId) => {
+    if (window.ma3daFirebaseReady) await window.ma3daFirebaseReady;
+    if (atharDriverRecaptcha) { try { atharDriverRecaptcha.clear(); } catch (_) {} atharDriverRecaptcha = null; }
+    atharDriverRecaptcha = new RecaptchaVerifier(auth, containerId, { size: "invisible" });
+    await atharDriverRecaptcha.render();
+    atharDriverConfirmation = await signInWithPhoneNumber(auth, phone, atharDriverRecaptcha);
+    return true;
+  };
+  window.ma3daDriverConfirmOtp = async (code) => {
+    if (!atharDriverConfirmation) throw new Error("اطلب رمز التحقق أولًا.");
+    const result = await atharDriverConfirmation.confirm(String(code || ""));
+    atharDriverConfirmation = null;
+    return result.user;
+  };
+  window.ma3daDriverClearOtp = () => {
+    atharDriverConfirmation = null;
+    if (atharDriverRecaptcha) { try { atharDriverRecaptcha.clear(); } catch (_) {} atharDriverRecaptcha = null; }
+  };
 
   // ميزة المتصلين معزولة عن التهيئة الأساسية؛ تعطل RTDB لا يوقف التطبيق.
   const PLATFORM_OWNER_UID = "klpX1xQUorTC31tP1OX0GCpF1ys2";
@@ -5046,7 +5072,7 @@ window.ma3daOrderBy =
 
 
   script.src =
-    "./script.js?v=athar-equipment-save-diagnostic-20261130-v5";
+    "./script.js?v=athar-driver-otp-invite-20261205-v2";
 
 
 
@@ -5369,4 +5395,4 @@ html[dir="ltr"][lang="en"] .athar-footer-link{direction:ltr}
 html[dir="ltr"][lang="en"] .athar-footer-dialog{text-align:left;direction:ltr}
 </style>
 </body>
-</html>
+</html
